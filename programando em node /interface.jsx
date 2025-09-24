@@ -1,69 +1,41 @@
-import { useState } from "react";
-import axios from "axios";
+// server.js
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const cors = require("cors");
 
-export default function Login() {
-  const [email, setEmail] = useState("");
-  const [senha, setSenha] = useState("");
-  const [mostrarSenha, setMostrarSenha] = useState(false);
+const app = express();
+app.use(express.json());
+app.use(cors());
 
-  const handleLogin = async () => {
-    try {
-      const res = await axios.post("http://localhost:5000/login", {
-        email,
-        password: senha,
-      });
-      alert(res.data.message);
-      localStorage.setItem("token", res.data.token);
-    } catch (err) {
-      alert(err.response?.data?.error || "Erro no login");
-    }
-  };
+// "Banco" em memória
+let users = [];
 
-  return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100">
-      <div className="bg-green-900 text-white p-6 rounded-t-2xl w-80">
-        <h1 className="text-lg font-bold">Sistema de Irrigação Automática</h1>
-        <p className="text-sm">via Controle por IA</p>
-      </div>
+// Cadastro
+app.post("/register", async (req, res) => {
+  const { email, password } = req.body;
 
-      <div className="bg-white shadow-lg rounded-b-2xl p-6 w-80 -mt-2">
-        <input
-          type="email"
-          placeholder="E-mail"
-          className="w-full p-2 border rounded mb-3"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
+  const userExists = users.find((u) => u.email === email);
+  if (userExists) return res.status(400).json({ error: "Usuário já existe" });
 
-        <div className="relative mb-3">
-          <input
-            type={mostrarSenha ? "text" : "password"}
-            placeholder="Senha"
-            className="w-full p-2 border rounded"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-          />
-          <span
-            className="absolute right-2 top-2 cursor-pointer"
-            onClick={() => setMostrarSenha(!mostrarSenha)}
-          >
-            👁️
-          </span>
-        </div>
+  const hashedPassword = await bcrypt.hash(password, 10);
+  users.push({ email, password: hashedPassword });
 
-        <button className="text-sm text-gray-500 mb-3">Esqueci minha senha</button>
+  res.json({ message: "Usuário cadastrado!" });
+});
 
-        <button
-          onClick={handleLogin}
-          className="w-full bg-green-800 text-white py-2 rounded mb-3"
-        >
-          Entrar
-        </button>
+// Login
+app.post("/login", async (req, res) => {
+  const { email, password } = req.body;
 
-        <a href="/register" className="w-full text-green-800 font-bold block text-center">
-          Cadastrar-se
-        </a>
-      </div>
-    </div>
-  );
-}
+  const user = users.find((u) => u.email === email);
+  if (!user) return res.status(400).json({ error: "Usuário não encontrado" });
+
+  const valid = await bcrypt.compare(password, user.password);
+  if (!valid) return res.status(400).json({ error: "Senha inválida" });
+
+  const token = jwt.sign({ email: user.email }, "segredo123", { expiresIn: "1h" });
+  res.json({ message: "Login efetuado!", token });
+});
+
+app.listen(5000, () => console.log("Servidor rodando na porta 5000 🚀"));
